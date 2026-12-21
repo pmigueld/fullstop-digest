@@ -1,0 +1,132 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Test
+        run: npx vitest run
+
+      - name: Test the deploy script
+        run: bash test/deploy.test.sh
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
+    environment: production
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # Nothing but Wrangler runs in this job: no tests, and no package install scripts.
+      - name: Install Wrangler
+        run: npm ci --ignore-scripts --omit=dev
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACCESS_TEAM_DOMAIN: ${{ secrets.ACCESS_TEAM_DOMAIN }}
+          ACCESS_AUD: ${{ secrets.ACCESS_AUD }}
+          ACCESS_EMAIL: ${{ secrets.ACCESS_EMAIL }}
+          WORKER_NAME: ${{ secrets.WORKER_NAME || vars.WORKER_NAME }}
+          D1_NAME: ${{ secrets.D1_NAME || vars.D1_NAME }}
+          TIME_ZONE: ${{ secrets.TIME_ZONE || vars.TIME_ZONE }}
+          IMAGE_HOSTS: ${{ secrets.IMAGE_HOSTS || vars.IMAGE_HOSTS }}
+          INGEST_ACCESS: ${{ secrets.INGEST_ACCESS || vars.INGEST_ACCESS }}
+        run: |
+          set -o pipefail
+          bash scripts/deploy.sh | tee deploy.log
+
+      - name: Smoke check
+        env:
+          INGEST_ACCESS: ${{ secrets.INGEST_ACCESS || vars.INGEST_ACCESS }}
+          EXPECTED_SHA: ${{ github.sha }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          url="$(sed -n 's/^Worker URL: //p' deploy.log | tail -n 1)"
+          if [[ ! "${url}" =~ ^https://[a-z0-9.-]+\.workers\.dev$ ]]; then
+            echo "Could not read the worker URL from deploy output." >&2
+            exit 1
+          fi
+          # Optional Access service token. Send only to the two API endpoints.
+          # An empty header file (/dev/null) sends nothing extra.
+          headers=/dev/null
+          expect_worker=false
+          if [[ "${INGEST_ACCESS}" == bypass ]]; then expect_worker=true; fi
+          if [[ -n "${CF_ACCESS_CLIENT_ID}" && -z "${CF_ACCESS_CLIENT_SECRET}" || -z "${CF_ACCESS_CLIENT_ID}" && -n "${CF_ACCESS_CLIENT_SECRET}" ]]; then exit 1; fi
+          if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
+            expect_worker=true
+            headers="$(mktemp)"
+            trap 'rm -f "${headers}"' EXIT
+            printf 'CF-Access-Client-Id: %s\nCF-Access-Client-Secret: %s\n' "${CF_ACCESS_CLIENT_ID}" "${CF_ACCESS_CLIENT_SECRET}" > "${headers}"
+          fi
+          expected="${EXPECTED_SHA:0:7}"
+          ok=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            health_code="$(curl -sS -o /tmp/health.json -w "%{http_code}" -H "@${headers}" "${url}/api/health" || true)"
+            home_headers="$(curl -sS -D - -o /dev/null "${url}/" || true)"
+            home_code="$(printf '%s' "${home_headers}" | awk 'BEGIN{code=""} /^HTTP/{code=$2;sub(/\r$/,"",code)} END{print code}')"
+            location="$(printf '%s' "${home_headers}" | awk 'tolower($1)=="location:"{sub(/\r$/,""); print substr($0, 11); exit}')"
+            # Distinguish a Worker rejection from a redirect or denial at Access.
+            : > /tmp/digests.json
+            digests_code="$(curl -sS -o /tmp/digests.json -w "%{http_code}" -X POST -H "@${headers}" "${url}/api/digests" || true)"
+            reason="$(jq -r '.error // empty' /tmp/digests.json 2>/dev/null || true)"
+            ingest_ok=false
+            if [[ "$expect_worker" == true ]]; then
+              if [[ "$digests_code" == "401" && "$reason" == "unauthorized" ]]; then ingest_ok=true; fi
+            elif [[ "$digests_code" =~ ^[345][0-9]{2}$ && "$reason" != "unauthorized" ]]; then
+              ingest_ok=true
+            fi
+            sha=""
+            if [[ "${health_code}" == "200" ]]; then
+              sha="$(jq -r '.sha // empty' /tmp/health.json)"
+            fi
+            if [[ "${health_code}" == "200" && "${sha}" == "${expected}" && ( "${home_code}" == "302" || "${home_code}" == "303" ) && "${location}" == *cloudflareaccess.com* && "$ingest_ok" == true ]]; then
+              echo "Health ${health_code} sha ${sha}; home ${home_code} to Access; digests ${digests_code} without sign-in."
+              ok=1
+              break
+            fi
+            echo "Attempt ${attempt}: health ${health_code} sha ${sha:-none}; home ${home_code:-none}; digests ${digests_code:-none}."
+            sleep 6
+          done
+          if [[ "${ok}" != "1" ]]; then
+            echo "Smoke check failed for ${url}." >&2
+            exit 1
+          fi

@@ -1,0 +1,165 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string",
+      "pattern": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+      "description": "Local calendar day, YYYY-MM-DD."
+    },
+    "generated_at": {
+      "description": "When the digest was assembled, ISO 8601.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "items": {
+      "minItems": 1,
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Short title for the post."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]:\\/\\/[^\\s\\\\]+$",
+            "description": "Public HTTPS permalink without credentials."
+          },
+          "author": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\r\\n]+$",
+            "description": "Author or publisher. For X posts use the matching handle without @."
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Aim for one to three sentences."
+          },
+          "why_it_matters": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280,
+            "pattern": "^[^\\r\\n]+$",
+            "description": "One line on why this post is in the digest."
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "One topic tag."
+          },
+          "caveats": {
+            "description": "Structured caveats. Omit when there are none.",
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "unconfirmed",
+                "tiny-post",
+                "non-english"
+              ]
+            }
+          },
+          "caveat_note": {
+            "description": "Free-text caveat, shown next to the badges.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280
+          },
+          "engagement": {
+            "type": "object",
+            "properties": {
+              "likes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reposts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "replies": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "views": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "additionalProperties": false,
+            "description": "Public counts from the post. All counts are optional."
+          },
+          "media_thumbnail_url": {
+            "description": "Public HTTPS thumbnail on an enabled image host.",
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]:\\/\\/[^\\s\\\\]+$"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "author",
+          "summary",
+          "why_it_matters",
+          "topic"
+        ],
+        "additionalProperties": false,
+        "description": "One curated item."
+      }
+    },
+    "also_notable": {
+      "description": "Extra mentions that are not full items. A string or a list.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280
+          }
+        }
+      ]
+    },
+    "short_day": {
+      "description": "True when the curator intentionally kept the day short.",
+      "type": "boolean"
+    },
+    "note": {
+      "description": "Note for the whole day.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "date",
+    "items"
+  ],
+  "additionalProperties": false,
+  "title": "Digest",
+  "description": "One curated digest per local calendar day."
+}

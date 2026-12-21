@@ -1,0 +1,7 @@
+# Copy to .dev.vars. Never commit .dev.vars. Never set DEV_BYPASS_AUTH in production.
+INGEST_TOKEN=dev-ingest-token
+DEV_BYPASS_AUTH=1
+
+TIME_ZONE=UTC
+IMAGE_HOSTS=
+INGEST_ACCESS=bypass

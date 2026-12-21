@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-14",
+  "generated_at": "2026-12-14T08:00:00Z",
+  "short_day": true,
+  "note": "Three good things today. That is enough.",
+  "items": [
+    {
+      "title": "A tide-pool survey finds more species than expected",
+      "url": "https://marine-notes.example.org/2026/tide-pool-survey",
+      "author": "Coastal Field Notes",
+      "topic": "science",
+      "summary": "Volunteers returned to the same pools at low tide throughout the year. Their winter visits revealed tiny sea slugs missing from the summer count.",
+      "why_it_matters": "A familiar stretch of coast can look very different when you change the season of your visit."
+    },
+    {
+      "title": "Why library signage got quieter",
+      "url": "https://typecraft.example.com/essays/quieter-library-signage",
+      "author": "M. Alvarez",
+      "topic": "design",
+      "summary": "A library replaced a wall of arrows with a short sign at each turn. The designer shares sketches from the first walk through the stacks.",
+      "why_it_matters": "The sketches show where a reader needs directions and where a clear sightline is enough."
+    },
+    {
+      "title": "A small web ring for hand-drawn maps",
+      "url": "https://maps.example.net/web-ring",
+      "author": "Paper Atlas",
+      "topic": "indie-web",
+      "summary": "Independent illustrators have linked their personal map collections in a circle. Each page points to the next collection and back to the index.",
+      "why_it_matters": "The index gives you a short walking tour of places through the eyes of the people who drew them.",
+      "caveats": ["unconfirmed"],
+      "caveat_note": "Submissions are still opening in small batches."
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+name = "fullstop-digest"
+main = "src/index.ts"
+minify = true
+# Pinned to the newest date the vitest workerd build accepts.
+compatibility_date = "2026-08-22"
+# Each version would otherwise get its own public URL that Cloudflare Access does not cover.
+preview_urls = false
+
+# scripts/deploy.sh writes the real values into wrangler.deploy.toml, a git-ignored copy of this file.
+# The placeholder id is for local dev.
+[[d1_databases]]
+binding = "DB"
+database_name = "fullstop-digest"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# scripts/deploy.sh fills these in. Empty means UI routes fail closed.
+[vars]
+TIME_ZONE = "UTC"
+IMAGE_HOSTS = ""
+INGEST_ACCESS = "service-token"
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""
+# scripts/deploy.sh fills these in. "dev" and an empty time mean a local build.
+BUILD_SHA = "dev"
+BUILD_TIME = ""
+# The one address the Worker accepts. Empty means pages are refused.
+ACCESS_EMAIL = ""
+
+[observability]
+enabled = true
+
+[[rules]]
+type = "Text"
+globs = ["**/*.css"]
+fallthrough = false
