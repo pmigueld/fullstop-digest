@@ -29,9 +29,10 @@ npm run dev
 npm run typecheck
 npm test
 bash test/deploy.test.sh
+bash test/smoke.test.sh
 ```
 
-The deploy test uses stand-ins, so nothing reaches Cloudflare.
+The last two use stand-ins, so nothing reaches Cloudflare.
 
 If you change `src/schema.ts`, run `npm run schema` and commit the updated `schema/digest.schema.json`. The hand-written checks in `src/validate.ts` must match the schema, and the tests compare them.
 

@@ -44,7 +44,7 @@ On a hosted service, put each value in its secret store instead and send three h
 
 ## Keep the key away from the assistant
 
-An assistant that reads the open web can be tricked by text on a page. The safest setup splits the work: the assistant writes `digest.json`, and a small script sends it.
+An assistant that reads the open web can be tricked by text on a page. The safest setup splits the work: the assistant only writes the digest, and a small script sends it.
 
 Save this as `send-digest.sh` in a new folder outside the project, and set `app` to your address:
 
@@ -96,13 +96,19 @@ rm -f digest.json
 
 claude -p "$(cat prompt.txt)
 
-For this run, only write the JSON to digest.json in this folder. Do not send it. A separate script does that." \
-  --allowedTools "WebSearch,WebFetch,Write"
+For this run, do not send the digest or write any files. Reply with only the JSON object, without a code fence. A separate script sends it." \
+  --restricted --strict-mcp-config \
+  --tools "WebSearch,WebFetch" --allowedTools "WebSearch,WebFetch" > digest.json
 
 ./send-digest.sh digest.json
 ```
 
-Only searching, reading web pages and writing files are approved in advance. Avoid settings that skip permission checks.
+The assistant can only search and read web pages. It has no tool to read or write files or run commands, so a page that tricks it cannot reach your keys or change your scripts. The shell saves its reply to `digest.json`.
+
+- `--tools` lists the only built-in tools it gets. `--allowedTools` approves them in advance, but does not limit it to them.
+- `--restricted` ignores your Claude Code settings, and `--strict-mcp-config` leaves out your connected MCP servers.
+
+Tested with Claude Code 2.1.357. If yours does not know an option, update it. Do not remove the option.
 
 ## Codex
 
@@ -110,11 +116,16 @@ Use the same `run.sh`, but replace the `claude` command. Codex saves its final a
 
 ```bash
 codex --search exec --sandbox read-only --skip-git-repo-check \
+  --ignore-user-config --disable shell_tool --disable unified_exec \
   --output-last-message digest.json \
   "$(cat prompt.txt)
 
 For this run, do not send the digest or write any files. Reply with only the JSON object, without a code fence. A separate script sends it."
 ```
+
+Keep all three options on the second line. `--sandbox read-only` stops changes, but still lets commands read your files and environment, including your keys. The two `--disable` options remove the command tools. `--ignore-user-config` leaves out add-ons from your own Codex settings, which could run commands too.
+
+Tested with codex-cli 0.180.0. If yours does not know an option, update it. Do not remove the option.
 
 ## Run it every day
 

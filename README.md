@@ -46,14 +46,25 @@ The app runs on Cloudflare Workers with a D1 database, and Cloudflare Access han
 
 ## Put it online
 
-The Cloudflare free tier is enough for one reader. With a Zero Trust team, a workers.dev subdomain and an API token ready:
+The Cloudflare free tier is enough for one reader. With a Zero Trust team, a workers.dev subdomain and an API token ready, create a settings file that only you can read:
 
 ```bash
-export CLOUDFLARE_API_TOKEN=...
-export CLOUDFLARE_ACCOUNT_ID=...
-export ACCESS_EMAIL=you@example.com
-export TIME_ZONE=UTC
-npm run deploy
+touch .env.deploy && chmod 600 .env.deploy
+```
+
+Open it in an editor and add your values. Git ignores the file, and typing the token there keeps it out of your shell history.
+
+```bash
+CLOUDFLARE_API_TOKEN=...
+CLOUDFLARE_ACCOUNT_ID=...
+ACCESS_EMAIL=you@example.com
+TIME_ZONE=UTC
+```
+
+Then deploy:
+
+```bash
+( set -a; . ./.env.deploy; npm run deploy )
 ```
 
 Next, set the posting token, copy your prompt from `/prompt`, and schedule your assistant. The [self-hosting guide](docs/self-host.md) covers every step.
@@ -69,7 +80,7 @@ Next, set the posting token, copy your prompt from `/prompt`, and schedule your 
 
 ## Digest API
 
-`POST /api/digests` stores one day. Posting the same date again replaces that day and keeps its read and saved marks.
+`POST /api/digests` stores one day. Posting the same date again replaces that day and keeps its read and saved marks. The replaced version is no longer shown, but [stays in your database](docs/self-host.md#delete-replaced-digests) until you delete it.
 
 ```json
 {

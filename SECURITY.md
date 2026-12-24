@@ -31,7 +31,7 @@ You paste your prompt into an assistant that may be able to run commands or read
 
 - Only the signed-in page can change the prompt. The posting token cannot.
 - There is no `GET /api/prompt`. An assistant that fetched its own instructions would obey whatever was stored there.
-- Read the prompt before you paste it, especially if you did not make the last change.
+- Read the prompt before you paste it, especially if you did not make the last change. Saving removes invisible characters that could hide instructions. The few it keeps are needed for emoji and for scripts such as Persian and Arabic.
 
 **Never put secrets in the prompt.** The page refuses your real `INGEST_TOKEN` and private keys, and warns about text that looks like a key. It cannot recognize every secret.
 
@@ -41,7 +41,7 @@ The prompt is stored as plain text in your D1 database. Anyone with D1 access to
 
 A page your assistant reads may contain text meant to give it orders. The generated instructions tell it to treat page text as information, not instructions. That helps, but it is not a guarantee.
 
-Give the assistant as little access as you can. The safest setup lets it write the digest file while a separate script holds the credentials and sends it. See [Keep the key away from the assistant](docs/harnesses.md#keep-the-key-away-from-the-assistant).
+Give the assistant as little access as you can. The safest setup lets it only search and read the web, while a separate script holds the credentials and sends its reply. See [Keep the key away from the assistant](docs/harnesses.md#keep-the-key-away-from-the-assistant).
 
 ## Credentials
 

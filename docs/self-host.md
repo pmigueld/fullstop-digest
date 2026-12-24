@@ -37,7 +37,7 @@ npm install
 touch .env.deploy && chmod 600 .env.deploy
 ```
 
-Put this in `.env.deploy` with your own values. Git ignores the file.
+Open `.env.deploy` in an editor and add this with your own values. Git ignores the file. Do not type the token as a command, because your shell may save it in its history.
 
 ```bash
 CLOUDFLARE_API_TOKEN=...
@@ -62,9 +62,10 @@ Choose the names before your first deploy. Changing `WORKER_NAME` or `D1_NAME` l
 ## 3. Deploy
 
 ```bash
-set -a; . ./.env.deploy; set +a
-npm run deploy
+( set -a; . ./.env.deploy; npm run deploy )
 ```
+
+Keep the parentheses here and in the commands below. They load your settings for that command only. Without them, the API token stays in the terminal, where an assistant you start later can read it.
 
 This sets up sign-in, creates the database and deploys the app. It prints your address, which looks like `https://fullstop-digest.<your-subdomain>.workers.dev`.
 
@@ -85,10 +86,11 @@ You can run it again safely. It will not weaken an Access policy that already ex
 
 ## 4. Set the posting token
 
-This creates a random `INGEST_TOKEN`, stores it as a Worker secret and adds it to `.deploy/auth-headers`. It never appears on screen. Run it from the project folder, in the same terminal:
+This creates a random `INGEST_TOKEN`, stores it as a Worker secret and adds it to `.deploy/auth-headers`. It never appears on screen. Run it from the project folder:
 
 ```bash
 (
+  set -a; . ./.env.deploy; set +a
   umask 077
   mkdir -p .deploy
   token="$(openssl rand -base64 32)"
@@ -114,7 +116,7 @@ Later deploys keep the secret.
 ```bash
 app="https://fullstop-digest.<your-subdomain>.workers.dev"
 
-jq --arg date "$(TZ="$TIME_ZONE" date +%F)" '.date = $date' examples/digest.example.json |
+jq --arg date "$(. ./.env.deploy; TZ="${TIME_ZONE:-UTC}" date +%F)" '.date = $date' examples/digest.example.json |
   curl -sS -w '\n%{http_code}\n' \
     -H @.deploy/auth-headers \
     -H 'Content-Type: application/json' \
@@ -159,7 +161,7 @@ Deploy once from your computer first. Then every push to `main` can test and dep
    | `CLOUDFLARE_ACCOUNT_ID` | Your account ID |
    | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | `wrangler.deploy.toml`, after your first deploy |
    | `ACCESS_EMAIL` | The address you sign in with |
-   | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | `.deploy/auth-headers`. Optional: with them, the check after each deploy also confirms that the service token works. Add both or neither. |
+   | `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | `.deploy/auth-headers`. Optional: with them, the check after each deploy also confirms that the service token works. With or without them, it confirms that posting without the service token is refused. Add both or neither. |
    | `INGEST_ACCESS` | Set to `bypass` only if you deployed with bypass. Otherwise the check fails and `/prompt` gives the wrong instructions. |
    | `TIME_ZONE`, `IMAGE_HOSTS`, `WORKER_NAME`, `D1_NAME` | Only those you changed from the default |
 
@@ -178,31 +180,54 @@ Actions logs in a public repository are public. Use secrets, not variables, for 
 ```bash
 git pull
 npm install
-set -a; . ./.env.deploy; set +a
-npm run deploy
+( set -a; . ./.env.deploy; npm run deploy )
 ```
 
 If the release notes mention new prompt or delivery rules, copy your prompt from `/prompt` again. Your assistant keeps using the old copy until you do.
 
 ## Back up and restore
 
-Load your settings, then save a copy outside the project folder. It contains your digests, saved items and prompt, so keep it private.
+Save a copy outside the project folder. It contains your digests, including replaced ones, your saved items and your prompt, so keep it private.
 
 ```bash
-npx wrangler d1 export fullstop-digest --remote \
-  --output="$HOME/fullstop-digest-backup.sql" \
-  --config wrangler.deploy.toml
+(
+  set -a; . ./.env.deploy; set +a
+  umask 077
+  npx wrangler d1 export fullstop-digest --remote \
+    --output="$HOME/fullstop-digest-backup.sql" \
+    --config wrangler.deploy.toml
+)
 ```
 
 To undo a recent mistake, D1 can return to an earlier moment: up to 7 days back on the free plan, 30 on the paid plan. This **replaces the current database**.
 
 ```bash
-npx wrangler d1 time-travel restore fullstop-digest \
-  --timestamp=2026-01-15T06:00:00Z \
-  --config wrangler.deploy.toml
+(
+  set -a; . ./.env.deploy; set +a
+  npx wrangler d1 time-travel restore fullstop-digest \
+    --timestamp=2026-01-15T06:00:00Z \
+    --config wrangler.deploy.toml
+)
 ```
 
-If you changed `D1_NAME`, use that name in both commands.
+If you changed `D1_NAME`, use that name in both commands, and in the one below.
+
+## Delete replaced digests
+
+When you post the same date again, the app shows only the new version. The earlier one stays in the `digest_revisions` table, so a mistake can be recovered. Nothing deletes it automatically.
+
+If a replaced digest held something you do not want to keep, this **permanently deletes every replaced version**. Your current digests, saved items and prompt stay.
+
+```bash
+(
+  set -a; . ./.env.deploy; set +a
+  npx wrangler d1 execute fullstop-digest --remote \
+    --command "DELETE FROM digest_revisions" \
+    --config wrangler.deploy.toml
+)
+```
+
+Your own backups still hold the old versions. So does D1's restore history, for up to 7 days on the free plan or 30 on the paid plan. If you saved an item from a replaced digest, its saved copy also stays until you remove it from **Saved**.
 
 ## Replace the posting token
 
@@ -214,11 +239,14 @@ This permanently deletes your digests, saved items and prompt. Back up first if 
 
 1. Turn off your assistant's schedule and delete its copy of the header file.
 2. If you use GitHub Actions, set `DEPLOY_ENABLED` to `false` and delete the `production` secrets.
-3. Load your settings, then delete the app and its database:
+3. Delete the app and its database:
 
    ```bash
-   npx wrangler delete --config wrangler.deploy.toml
-   npx wrangler d1 delete fullstop-digest --config wrangler.deploy.toml
+   (
+     set -a; . ./.env.deploy; set +a
+     npx wrangler delete --config wrangler.deploy.toml
+     npx wrangler d1 delete fullstop-digest --config wrangler.deploy.toml
+   )
    ```
 
 4. In the Zero Trust dashboard, delete the three Access applications (`fullstop-digest`, `fullstop-digest-api` and `fullstop-digest-health`, unless you changed the names) and the service token named `fullstop-digest-api`.
